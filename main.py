@@ -1,120 +1,171 @@
-K = int(input().strip())
+`python
+# ----------------------------------------------------------------------
+# ЗАДАЧА: Найти группы похожих слов и подсчитать их контекстную частоту
+# ----------------------------------------------------------------------
 
-# Читаем текст
-text = ""
+# Считываем радиус контекстного окна
+context_radius = int(input().strip())
+
+# Считываем весь текст до пустой строки
+full_text = ""
 while True:
     line = input().strip()
     if line == "":
         break
-    text += " " + line
+    full_text += " " + line
 
-# Нормализуем слова
-words = []
-for w in text.split():
-    clean = ""
-    for ch in w.lower():
-        if ch.isalpha() or ch == "'":
-            clean += ch
-    if clean:
-        words.append(clean)
+# ----------------------------------------------------------------------
+# Нормализация слов: приводим к нижнему регистру, оставляем только буквы и апострофы
+# ----------------------------------------------------------------------
+raw_words = full_text.split()
+normalized_words = []          # все слова текста в нормализованном виде (с повторами)
 
-# Проверка похожести
-def similar(a, b):
-    if len(a) <= 1 or len(b) <= 1:
+for raw_word in raw_words:
+    clean_word = ""
+    for character in raw_word.lower():
+        if character.isalpha() or character == "'":
+            clean_word += character
+    if clean_word:               # если после очистки слово не пустое
+        normalized_words.append(clean_word)
+
+# ----------------------------------------------------------------------
+# Функция проверки похожести двух слов (по правилам из условия)
+# ----------------------------------------------------------------------
+def are_words_similar(word1, word2):
+    # Слова длины 1 не участвуют в сравнении на похожесть
+    if len(word1) <= 1 or len(word2) <= 1:
         return False
-    if len(a) == len(b):
-        diff = 0
-        for i in range(len(a)):
-            if a[i] != b[i]:
-                diff += 1
-        return diff == 1
-    if len(a) + 1 == len(b):
-        return b == a + 'e' or b == a + 's'
-    if len(b) + 1 == len(a):
-        return a == b + 'e' or a == b + 's'
+
+    # Правило 1: одинаковая длина, отличаются ровно в одной букве
+    if len(word1) == len(word2):
+        differences = 0
+        for i in range(len(word1)):
+            if word1[i] != word2[i]:
+                differences += 1
+        return differences == 1
+
+    # Правило 2: добавление или удаление 'e' или 's' в конце
+    if len(word1) + 1 == len(word2):
+        return word2 == word1 + 'e' or word2 == word1 + 's'
+    if len(word2) + 1 == len(word1):
+        return word1 == word2 + 'e' or word1 == word2 + 's'
+
     return False
 
-# Уникальные слова
-unique = []
-for w in words:
-    if w not in unique:
-        unique.append(w)
+# ----------------------------------------------------------------------
+# Формируем список уникальных слов (без повторов) для построения групп
+# ----------------------------------------------------------------------
+unique_words = []
+for word in normalized_words:
+    if word not in unique_words:
+        unique_words.append(word)
 
-# Создаем группы
-groups = []
-for w in unique:
-    groups.append([w])
+# ----------------------------------------------------------------------
+# Строим группы похожих слов простым способом:
+# 1) Каждое уникальное слово помещаем в отдельную группу
+# 2) Многократно проходим по группам и объединяем их, если находим похожие слова
+# ----------------------------------------------------------------------
+word_groups = []                 # список групп, каждая группа – список слов
+for word in unique_words:
+    word_groups.append([word])
 
-# Объединяем их
-changed = True
-while changed:
-    changed = False
-    i = 0
-    while i < len(groups):
-        j = i + 1
-        while j < len(groups):
-            merge = False
-            for wi in groups[i]:
-                for wj in groups[j]:
-                    if similar(wi, wj):
-                        merge = True
+groups_merged = True
+while groups_merged:
+    groups_merged = False
+    group_index = 0
+    while group_index < len(word_groups):
+        next_index = group_index + 1
+        while next_index < len(word_groups):
+            need_merge = False
+            # Проверяем, есть ли хотя бы одна пара похожих слов между двумя группами
+            for word_from_first in word_groups[group_index]:
+                for word_from_second in word_groups[next_index]:
+                    if are_words_similar(word_from_first, word_from_second):
+                        need_merge = True
                         break
-                if merge:
+                if need_merge:
                     break
-            if merge:
-                for w in groups[j]:
-                    if w not in groups[i]:
-                        groups[i].append(w)
-                groups.pop(j)
-                changed = True
+
+            if need_merge:
+                # Объединяем вторую группу в первую
+                for word in word_groups[next_index]:
+                    if word not in word_groups[group_index]:
+                        word_groups[group_index].append(word)
+                # Удаляем объединённую группу
+                word_groups.pop(next_index)
+                groups_merged = True
             else:
-                j += 1
-        i += 1
+                next_index += 1
+        group_index += 1
+    # ----------------------------------------------------------------------
+# Для каждой группы определяем представителя – лексикографически минимальное слово
+# Создаём словарь: каждое слово → представитель своей группы
+# ----------------------------------------------------------------------
+word_to_representative = {}
+for group in word_groups:
+    # Находим минимальное слово в группе
+    representative = group[0]
+    for word in group:
+        if word < representative:
+            representative = word
+    # Запоминаем для всех слов группы
+    for word in group:
+        word_to_representative[word] = representative
 
-# Представители
-word_to_rep = {}
-for group in groups:
-    rep = group[0]
-    for w in group:
-        if w < rep:
-            rep = w
-    for w in group:
-        word_to_rep[w] = rep
+# ----------------------------------------------------------------------
+# Подсчёт контекстной частоты для каждой группы
+# ----------------------------------------------------------------------
+group_frequency = {}             # представитель -> сколько раз слова группы встречаются рядом с соседом из той же группы
 
-# Считаем частоту
-freq = {}
-for i in range(len(words)):
-    cur = words[i]
-    if cur not in word_to_rep:
-        continue
-    rep = word_to_rep[cur]
-    found = False
-    # Соседи слева
-    left = max(0, i - K)
-    for j in range(left, i):
-        if words[j] in word_to_rep and word_to_rep[words[j]] == rep:
-            found = True
+total_words = len(normalized_words)
+for position in range(total_words):
+    current_word = normalized_words[position]
+    if current_word not in word_to_representative:
+        continue                 # слово не входит ни в одну группу (возможно, длина 1, но не имеет похожих)
+
+    rep = word_to_representative[current_word]
+    found_neighbor = False
+
+    # Проверяем соседей слева (в пределах context_radius)
+    left_bound = max(0, position - context_radius)
+    for neighbor_pos in range(left_bound, position):
+        neighbor_word = normalized_words[neighbor_pos]
+        if neighbor_word in word_to_representative and word_to_representative[neighbor_word] == rep:
+            found_neighbor = True
             break
-    # Соседи справа
-    if not found:
-        right = min(len(words), i + K + 1)
-        for j in range(i + 1, right):
-            if words[j] in word_to_rep and word_to_rep[words[j]] == rep:
-                found = True
+
+    # Если слева не нашли, проверяем соседей справа
+    if not found_neighbor:
+        right_bound = min(total_words, position + context_radius + 1)
+        for neighbor_pos in range(position + 1, right_bound):
+            neighbor_word = normalized_words[neighbor_pos]
+            if neighbor_word in word_to_representative and word_to_representative[neighbor_word] == rep:
+                found_neighbor = True
                 break
-    if found:
-        freq[rep] = freq.get(rep, 0) + 1
 
-# Вывод
-res = []
-for r, c in freq.items():
-    res.append((c, r))
+    if found_neighbor:
+        group_frequency[rep] = group_frequency.get(rep, 0) + 1
 
-# Сортировка
-for i in range(len(res)):
-    for j in range(i + 1, len(res)):
-        if res[i][0] < res[j][0] or (res[i][0] == res[j][0] and res[i][1] > res[j][1]):
-            res[i], res[j] = res[j], res[i]
+# ----------------------------------------------------------------------
+# Формируем список результатов и сортируем:
+#   - по убыванию частоты
+#   - при равной частоте по алфавиту представителя
+# ----------------------------------------------------------------------
+results = []
+for representative, frequency in group_frequency.items():
+    results.append((frequency, representative))
 
-for c, r in res:
-    print(f"{r}: {c}")
+# Сортировка пузырьком для наглядности (можно заменить на встроенную, но оставим простую)
+for i in range(len(results)):
+    for j in range(i + 1, len(results)):
+        # Сравниваем по частоте (больше – выше), при равенстве – по алфавиту (меньше – выше)
+        if (results[i][0] < results[j][0]) or \
+           (results[i][0] == results[j][0] and results[i][1] > results[j][1]):
+            results[i], results[j] = results[j], results[i]
+
+# ----------------------------------------------------------------------
+# Вывод результатов в требуемом формате
+# ----------------------------------------------------------------------
+for frequency, representative in results:
+    print(f"{representative}: {frequency}")
+`
